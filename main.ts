@@ -10,6 +10,7 @@ import type { FormatOptions } from './src/format.ts';
 import { applyChange, entries, formatEntry, parseHeading, planAppend } from './src/insert.ts';
 import { renderTemplate } from './src/template.ts';
 import { moreDefinitions, renderMore } from './src/more-link.ts';
+import { t as tr } from './src/i18n.ts';
 
 /** The parts of moment this plugin uses, typed here: the directory's review has no types for `moment`. */
 interface Moment {
@@ -58,16 +59,16 @@ const DEFAULT_SETTINGS: ReviewLaterSettings = {
 };
 
 /** Names and descriptions shared by the 1.13+ declarative tab and the older `display()`. */
-const TEXT = {
-  heading: { name: 'Review heading', desc: 'The section of the daily note that gets the links. Created at the end of the note if missing. Write it with its hashes ("## Review") or without (level 2).' },
-  linePrefix: { name: 'Line prefix', desc: 'How each line starts: "- " for a bullet, "- [ ] " for a task. Keep the trailing space.' },
-  defaultDate: { name: 'Default date', desc: 'Used when you press Enter on an empty prompt. Any date the prompt understands, such as "tomorrow" or "in 3 days".' },
-  weekStart: { name: 'Week starts on', desc: 'Where “next week” lands: the first day of the following week.' },
-  includeSelection: { name: 'Keep selected text', desc: 'With text selected, add it under the link as a block quote.' },
-  ribbon: { name: 'Ribbon icon', desc: 'Show an icon in the left ribbon that opens the prompt.' },
-};
+const text = () => ({
+  heading: { name: tr('settings.heading.name'), desc: tr('settings.heading.desc') },
+  linePrefix: { name: tr('settings.linePrefix.name'), desc: tr('settings.linePrefix.desc') },
+  defaultDate: { name: tr('settings.defaultDate.name'), desc: tr('settings.defaultDate.desc') },
+  weekStart: { name: tr('settings.weekStart.name'), desc: tr('settings.weekStart.desc') },
+  includeSelection: { name: tr('settings.includeSelection.name'), desc: tr('settings.includeSelection.desc') },
+  ribbon: { name: tr('settings.ribbon.name'), desc: tr('settings.ribbon.desc') },
+});
 
-const WEEK_STARTS = { monday: 'Monday', sunday: 'Sunday' };
+const weekStarts = () => ({ monday: tr('settings.weekStart.monday'), sunday: tr('settings.weekStart.sunday') });
 
 type Key = keyof ReviewLaterSettings;
 
@@ -86,14 +87,14 @@ export default class ReviewLaterPlugin extends Plugin {
 
     this.addCommand({
       id: 'review-on',
-      name: 'Review this note on...',
+      name: tr('command.reviewOn'),
       icon: 'calendar-clock',
       checkCallback: (checking) => this.ifNote(checking, (file, editor) => this.ask(file, editor)),
     });
     const picks: Array<[string, string, string, string]> = [
-      ['review-tomorrow', 'Review this note tomorrow', 'calendar-plus', 'tomorrow'],
-      ['review-next-week', 'Review this note next week', 'calendar-range', 'next week'],
-      ['review-next-month', 'Review this note next month', 'calendar-days', 'next month'],
+      ['review-tomorrow', tr('command.tomorrow'), 'calendar-plus', 'tomorrow'],
+      ['review-next-week', tr('command.nextWeek'), 'calendar-range', 'next week'],
+      ['review-next-month', tr('command.nextMonth'), 'calendar-days', 'next month'],
     ];
     for (const [id, name, icon, input] of picks) {
       this.addCommand({
@@ -109,7 +110,7 @@ export default class ReviewLaterPlugin extends Plugin {
     }
     this.addCommand({
       id: 'show-scheduled',
-      name: 'Show notes scheduled for review',
+      name: tr('command.showScheduled'),
       icon: 'list-checks',
       callback: () => void this.showScheduled(),
     });
@@ -117,7 +118,7 @@ export default class ReviewLaterPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
         if (!(file instanceof TFile) || file.extension !== 'md') return;
-        menu.addItem((item) => item.setTitle('Review on...').setIcon('calendar-clock').onClick(() => this.ask(file, null)));
+        menu.addItem((item) => item.setTitle(tr('menu.reviewOn')).setIcon('calendar-clock').onClick(() => this.ask(file, null)));
       }),
     );
 
@@ -132,10 +133,10 @@ export default class ReviewLaterPlugin extends Plugin {
     this.ribbonEl?.remove();
     this.ribbonEl = null;
     if (!this.settings.ribbon) return;
-    this.ribbonEl = this.addRibbonIcon('calendar-clock', 'Review this note on...', () => {
+    this.ribbonEl = this.addRibbonIcon('calendar-clock', tr('command.reviewOn'), () => {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       if (view?.file) this.ask(view.file, view.editor);
-      else new Notice('Open a note first.');
+      else new Notice(tr('notice.openNote'));
     });
   }
 
@@ -225,10 +226,10 @@ export default class ReviewLaterPlugin extends Plugin {
       else added = await this.createWith(path, date, entry, options);
 
       const name = file.basename;
-      new Notice(added ? `“${name}” will come back on ${describe(date)}.` : `“${name}” is already scheduled for ${describe(date)}.`);
+      new Notice(added ? tr('notice.scheduled', { name, date: describe(date) }) : tr('notice.alreadyScheduled', { name, date: describe(date) }));
     } catch (e) {
       console.error('plugin:revisit-later', e);
-      new Notice('Could not add the note to the daily note. Nothing was changed.');
+      new Notice(tr('notice.failed'));
     }
   }
 
@@ -318,13 +319,20 @@ export default class ReviewLaterPlugin extends Plugin {
       for (const line of entries(await this.app.vault.cachedRead(file), spec)) found.push({ day, file, line });
     }
     if (found.length === 0) {
-      new Notice('Nothing is scheduled for review.');
+      new Notice(tr('notice.nothingScheduled'));
       return;
     }
     found.sort((a, b) => a.day.localeCompare(b.day));
     new ScheduledModal(this.app, found).open();
   }
 }
+
+/** Quick picks are matched by their English `input`; only the label shown is translated. */
+const PICK_LABELS: Record<string, () => string> = {
+  tomorrow: () => tr('pick.tomorrow'),
+  'next week': () => tr('pick.nextWeek'),
+  'next month': () => tr('pick.nextMonth'),
+};
 
 interface Suggestion {
   label: string;
@@ -339,12 +347,12 @@ class ReviewDateModal extends SuggestModal<Suggestion> {
     private onSchedule: (date: Ymd, note: string) => void,
   ) {
     super(app);
-    this.setPlaceholder('Review on… tomorrow, next monday, in 2 weeks, 2026-11-01, nov 1');
-    this.emptyStateText = 'Not a date yet. Try “friday”, “in 3 days” or “nov 1”.';
+    this.setPlaceholder(tr('modal.placeholder'));
+    this.emptyStateText = tr('modal.empty');
     this.setInstructions([
-      { command: '| text', purpose: 'add a short note' },
-      { command: '↵', purpose: 'schedule' },
-      { command: 'esc', purpose: 'cancel' },
+      { command: '| text', purpose: tr('modal.instr.note') },
+      { command: '↵', purpose: tr('modal.instr.schedule') },
+      { command: 'esc', purpose: tr('modal.instr.cancel') },
     ]);
   }
 
@@ -352,10 +360,10 @@ class ReviewDateModal extends SuggestModal<Suggestion> {
     const { settings } = this.plugin;
     const today = this.plugin.today();
     const { dateText, note } = splitNote(query);
-    const picks = quickPicks(today, settings.weekStart).map((p) => ({ label: p.label, date: p.date, note, input: p.input }));
+    const picks = quickPicks(today, settings.weekStart).map((p) => ({ label: PICK_LABELS[p.input]?.() ?? p.label, date: p.date, note, input: p.input }));
     if (dateText === '') {
       const fallback = parseDate(settings.defaultDate, today, settings.weekStart);
-      const first = fallback ? [{ label: `Default: ${settings.defaultDate}`, date: fallback, note }] : [];
+      const first = fallback ? [{ label: tr('modal.default', { date: settings.defaultDate }), date: fallback, note }] : [];
       return [...first, ...picks.map(({ label, date }) => ({ label, date, note }))];
     }
     const parsed = parseDate(dateText, today, settings.weekStart);
@@ -386,8 +394,8 @@ class ScheduledModal extends SuggestModal<Scheduled> {
     private items: Scheduled[],
   ) {
     super(app);
-    this.setPlaceholder('Notes scheduled for review');
-    this.emptyStateText = 'No match.';
+    this.setPlaceholder(tr('list.placeholder'));
+    this.emptyStateText = tr('list.empty');
   }
 
   getSuggestions(query: string): Scheduled[] {
@@ -423,25 +431,25 @@ class ReviewLaterSettingTab extends PluginSettingTab {
     return [
       {
         type: 'group',
-        heading: 'Daily note',
+        heading: tr('settings.group.daily'),
         items: [
-          { ...TEXT.heading, control: { type: 'text', key: 'heading', placeholder: d.heading, defaultValue: d.heading } },
-          { ...TEXT.linePrefix, control: { type: 'text', key: 'linePrefix', placeholder: d.linePrefix, defaultValue: d.linePrefix } },
-          { ...TEXT.includeSelection, control: { type: 'toggle', key: 'includeSelection', defaultValue: d.includeSelection } },
+          { ...text().heading, control: { type: 'text', key: 'heading', placeholder: d.heading, defaultValue: d.heading } },
+          { ...text().linePrefix, control: { type: 'text', key: 'linePrefix', placeholder: d.linePrefix, defaultValue: d.linePrefix } },
+          { ...text().includeSelection, control: { type: 'toggle', key: 'includeSelection', defaultValue: d.includeSelection } },
         ],
       },
       {
         type: 'group',
-        heading: 'Dates',
+        heading: tr('settings.group.dates'),
         items: [
-          { ...TEXT.defaultDate, control: { type: 'text', key: 'defaultDate', placeholder: d.defaultDate, defaultValue: d.defaultDate } },
-          { ...TEXT.weekStart, control: { type: 'dropdown', key: 'weekStart', options: WEEK_STARTS, defaultValue: d.weekStart } },
+          { ...text().defaultDate, control: { type: 'text', key: 'defaultDate', placeholder: d.defaultDate, defaultValue: d.defaultDate } },
+          { ...text().weekStart, control: { type: 'dropdown', key: 'weekStart', options: weekStarts(), defaultValue: d.weekStart } },
         ],
       },
       {
         type: 'group',
-        heading: 'Interface',
-        items: [{ ...TEXT.ribbon, control: { type: 'toggle', key: 'ribbon', defaultValue: d.ribbon } }],
+        heading: tr('settings.group.interface'),
+        items: [{ ...text().ribbon, control: { type: 'toggle', key: 'ribbon', defaultValue: d.ribbon } }],
       },
       ...(moreDefinitions() as SettingDefinitionItem[]),
     ];
@@ -466,30 +474,30 @@ class ReviewLaterSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     const s = this.plugin.settings;
     containerEl.empty();
-    new Setting(containerEl).setName('Daily note').setHeading();
+    new Setting(containerEl).setName(tr('settings.group.daily')).setHeading();
     this.text('heading');
     this.text('linePrefix');
     this.toggle('includeSelection');
-    new Setting(containerEl).setName('Dates').setHeading();
+    new Setting(containerEl).setName(tr('settings.group.dates')).setHeading();
     this.text('defaultDate');
     new Setting(containerEl)
-      .setName(TEXT.weekStart.name)
-      .setDesc(TEXT.weekStart.desc)
+      .setName(text().weekStart.name)
+      .setDesc(text().weekStart.desc)
       .addDropdown((dd) =>
         dd
-          .addOptions(WEEK_STARTS)
+          .addOptions(weekStarts())
           .setValue(s.weekStart)
           .onChange((v) => void this.setControlValue('weekStart', v)),
       );
-    new Setting(containerEl).setName('Interface').setHeading();
+    new Setting(containerEl).setName(tr('settings.group.interface')).setHeading();
     this.toggle('ribbon');
     renderMore(this.containerEl, (el) => new Setting(el));
   }
 
   private text(key: 'heading' | 'linePrefix' | 'defaultDate') {
     new Setting(this.containerEl)
-      .setName(TEXT[key].name)
-      .setDesc(TEXT[key].desc)
+      .setName(text()[key].name)
+      .setDesc(text()[key].desc)
       .addText((t) =>
         t
           .setPlaceholder(DEFAULT_SETTINGS[key])
@@ -500,8 +508,8 @@ class ReviewLaterSettingTab extends PluginSettingTab {
 
   private toggle(key: Key & ('includeSelection' | 'ribbon')) {
     new Setting(this.containerEl)
-      .setName(TEXT[key].name)
-      .setDesc(TEXT[key].desc)
+      .setName(text()[key].name)
+      .setDesc(text()[key].desc)
       .addToggle((t) => t.setValue(this.plugin.settings[key]).onChange((v) => void this.setControlValue(key, v)));
   }
 }
