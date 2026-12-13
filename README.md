@@ -6,6 +6,8 @@ Link the current note into a future daily note, with a date typed in plain Engli
 
 Revisit Later puts a link to the note you are reading into a future daily note, under a heading you choose. When that day comes, the note is in your daily note, where you will see it. It is a tickler file for your vault, and a successor to [Review](https://github.com/ryanjamurphy/review-obsidian) that does not need another plugin to read dates and does not rewrite your daily note as a whole.
 
+**Interface languages:** English, 简体中文, 日本語, 한국어, Español, Deutsch, Français, Português (Brasil) and Русский, following Obsidian's language setting. A translation that reads wrong? [Open an issue](https://github.com/perezamadorluisenrique-gif/revisit-later/issues/new/choose) with the text and what it should say.
+
 ## Usage
 
 Open a note and run **Review this note on...** from the command palette (give it a hotkey), the file menu, or the optional ribbon icon. Type a date in plain English and press Enter. The suggestions show the date each phrase resolves to, so you see what you will get before you commit.
